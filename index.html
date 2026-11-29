@@ -805,7 +805,8 @@ function billOf(t){if(!t.cid||t.type!=='還款')return null;const c=S.commits.fi
 function instOf(t){if(!t.cid||t.type!=='支出'||t.sub==='利息')return null;const c=S.commits.find(x=>x.id===t.cid);return c&&['卡分期','無卡分期'].includes(c.type)?c:null;}
 /* card instalments: the part that does not divide evenly is charged with the first period */
 function instRem(c){if(!c||c.type!=='卡分期')return 0;const F=num(c.principal),n=num(c.n),per=num(c.adopt);if(!F||!n||!per)return 0;const r=Math.round(F-(per-(num(c.interest)||0))*n);return Math.abs(r)<per?r:0;}
-function pubInst(c){return !!(c&&c.isub&&S.cats.some(x=>x.cat===c.icat&&x.sub===c.isub&&x.nature==='公務'));}
+/* an instalment is company-paid when its purchase row is marked 公 (or its category is 公務) */
+function pubInst(c){if(!c)return false;if((S.tx||[]).some((r,i)=>i>0&&r&&r[12]===c.id&&r[11]==='公'))return true;return !!(c.isub&&S.cats.some(x=>x.cat===c.icat&&x.sub===c.isub&&x.nature==='公務'));}
 function instDueIn(y,m){let sum=0;S.commits.forEach(c=>{if(!['卡分期','無卡分期'].includes(c.type)||pubInst(c))return;const f=parseDate(c.first),n=num(c.n),per=num(c.adopt);if(!f||!n||!per)return;const k=(y-f.getFullYear())*12+(m-f.getMonth());if(k>=0&&k<n)sum+=Math.max(0,per-(num(c.interest)||0))+(k===0?instRem(c):0);});return sum;}
 function renderToday(){const box=$('#todayList');if(!box)return;box.innerHTML='';const k=iso(today());const list=txObjs().filter(t=>t.d&&iso(t.d)===k).reverse();
   if(!list.length){box.appendChild(el('div',{class:'empty'},[S.loaded?'今天還沒有紀錄':'載入中']));return;}list.forEach(t=>box.appendChild(txRow(t,openTxEdit)));}
