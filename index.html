@@ -389,7 +389,7 @@ const io={
 
 /* ---------- model ---------- */
 function applyData(d){
-  S.accounts=(d.acc||[]).map((r,ix)=>({_row:ix+2,id:r[0],name:r[1]||r[0],bank:r[2],bankName:r[3],cur:r[4],type:r[5],sub:r[6],use:r[7],close:r[8],pay:r[9],off:r[10],limit:r[11],rate:r[12],due:r[13],nw:r[14],note:r[15],status:r[16]||'使用中',init:r[17]==null?'':r[17],initDate:r[18]||'',bal:num(r[19]),balTwd:num(r[20]),_raw:r})).filter(a=>a.id);
+  S.accounts=(d.acc||[]).map((r,ix)=>({_row:ix+2,id:r[0],name:r[1]||r[0],bank:r[2],bankName:r[3],cur:r[4],type:r[5],sub:r[6],use:r[7],close:r[8],pay:r[9],off:r[10],limit:r[11],rate:r[12],due:r[13],nw:r[14],note:r[15],status:r[16]||'使用中',init:r[17]==null?'':r[17],initDate:r[18]||'',bal:num(r[19]),balTwd:num(r[20]),alias:String(r[22]==null?'':r[22]).trim(),_raw:r})).filter(a=>a.id);
   S.catsRaw=d.cats||[];
   S.cats=S.catsRaw.map((r,ix)=>({_row:ix+2,cat:r[0],sub:r[1],nature:r[2],group:r[3],uses:r[4],note:r[5],_raw:r})).filter(c=>c.cat&&!String(c.cat).startsWith('※'));
   S.catMeta=(d.meta||[]).map((r,ix)=>({_row:ix+2,cat:r[0],icon:r[1]||'tag',color:r[2]||'#94A3B8',order:num(r[3])||99})).filter(m=>m.cat);
@@ -405,7 +405,7 @@ function applyData(d){
 }
 function txObjs(){const out=[];for(let i=1;i<S.tx.length;i++){const r=S.tx[i]||[];if(!r[0])continue;const a=num(r[4]);out.push({row:i+1,date:r[0],d:parseDate(r[0]),type:r[1],from:r[2]||'',to:r[3]||'',amt:a,cur:r[5]||'TWD',cat:r[6]||'',sub:r[7]||'',merchant:r[8]||'',project:r[9]||'',pp:r[11]||'',cid:r[12]||'',note:r[13]||'',twd:num(r[21])!=null?num(r[21]):(a||0),twdManual:r[20]||'',ver:r[24]||'',id:r[25]||'',_r:r});}return out;}
 function acct(id){return S.accounts.find(a=>a.id===id);}
-function acctShort(id){const a=acct(id);if(!a)return id||'';return (a.bankName&&a.bankName!=='?'?a.bankName:a.bank)+' '+(a.use||a.sub||a.type)+(a.cur&&a.cur!=='TWD'?' '+a.cur:'');}
+function acctShort(id){const a=acct(id);if(!a)return id||'';if(a.alias)return a.alias;return (a.bankName&&a.bankName!=='?'?a.bankName:a.bank)+' '+(a.use||a.sub||a.type)+(a.cur&&a.cur!=='TWD'?' '+a.cur:'');}
 function metaOf(cat){return S.catMeta.find(m=>m.cat===cat)||{cat,icon:'tag',color:'#94A3B8',order:99};}
 function catNames(){const seen=[];S.cats.forEach(c=>{if(!seen.includes(c.cat))seen.push(c.cat);});return seen;}
 function catsForType(t){if(t==='支出')return S.cats.filter(c=>['浮動','固定','公務','投資'].includes(c.nature));if(t==='收入')return S.cats.filter(c=>['收入','投資'].includes(c.nature));return S.cats.filter(c=>c.nature==='轉帳');}
@@ -420,7 +420,7 @@ async function loadAll(){
   setStatus('sync');
   try{
     const g=io.get;
-    const [acc,cats,com,bud,cur,codes,tx,dash,sd,meta,inv,hol,hold]=await Promise.all([g('帳戶!A2:U'),g('類別!A2:F'),g('承諾!A2:AB'),g('預算!A2:P'),g('設定!M2:P'),g('設定!G2:K'),g('交易!A1:Z'),g('Dashboard!A1:I120'),g('設定!B2:B9'),g('設定!R2:U'),g('投資交易!A2:T'),g('設定!D2:D'),g('持倉彙總!A2:P')]);
+    const [acc,cats,com,bud,cur,codes,tx,dash,sd,meta,inv,hol,hold]=await Promise.all([g('帳戶!A2:W'),g('類別!A2:F'),g('承諾!A2:AB'),g('預算!A2:P'),g('設定!M2:P'),g('設定!G2:K'),g('交易!A1:Z'),g('Dashboard!A1:I120'),g('設定!B2:B9'),g('設定!R2:U'),g('投資交易!A2:T'),g('設定!D2:D'),g('持倉彙總!A2:P')]);
     applyData({acc,cats,com,bud,cur,codes,tx,dash,sd,meta,inv,hol,hold});
     ls('fin:cache',JSON.stringify({acc,cats,cur,codes,meta,tx:tx.slice(0,1).concat(tx.slice(-300))}));
     S.loaded=true;
@@ -742,7 +742,7 @@ async function saveInstallment(amount,cur,date,merchant,project,note){
 }
 function invDerive(){const act=$('#fInvAct').value;let q=num($('#fInvQty').value),p=num($('#fInvPrice').value),tot=S.amount;
   if(act==='股利'){if(tot==null)return null;if(!q){q=1;p=tot;}else p=tot/q;return {q,p,fee:0};}
-  if(!q)return null;if(tot==null&&p!=null)tot=q*p;if(tot==null)return null;if(p==null)p=tot/q;const gross=q*p;return {q,p,fee:Math.round((act==='買進'?tot-gross:gross-tot)*100)/100};}
+  if(!q)return null;const twd=invCur()==='TWD',whole=x=>twd?Math.floor(Math.round(x*1e4)/1e4):x;if(tot==null&&p!=null)tot=whole(q*p);if(tot==null)return null;if(p==null)p=tot/q;const gross=whole(q*p);return {q,p,fee:Math.round((act==='買進'?tot-gross:gross-tot)*100)/100};}
 $('#btnSave').addEventListener('click',async()=>{
   if(!mcp||!S.loaded){toast('資料還在載入');return;}
   const btn=$('#btnSave'),date=ymd(parseDate($('#fDate').value)||today()),note=$('#fNote').value.trim();
@@ -830,13 +830,17 @@ function renderLedger(){
   const tiles=[[(L.mode==='月'&&!pend?'消費總額':'支出')+'・'+list.length+' 筆',fmt(exp),'var(--coral)'],['收入（不含回款）',fmt(inc),'var(--mint)'],['公務代墊／公司回款',fmt(pub)+'／'+fmt(back),'var(--sky)']];
   if(L.mode==='月'&&!pend){const bought=list.filter(t=>t.pp!=='公'&&(instOf(t)||billOf(t))).reduce((n,t)=>n+t.twd,0),due=instDueIn(P.s.getFullYear(),P.s.getMonth());tiles.splice(1,0,['分期後本月實付',fmt(exp-bought+due),'var(--amber)']);S._instNote=(bought||due)?'消費總額把分期購買算全額；實付扣掉本月轉成分期的 '+fmt(bought)+'，加上本月該繳的各期 '+fmt(due)+'。':'';}else S._instNote='';
   tiles.forEach(x=>sum.appendChild(el('div',{class:'sum'},[el('small',{},[x[0]]),el('b',{class:'num',style:'color:'+x[2]},[x[1]])])));
+  if(!pend){(S.inv||[]).forEach((r,ix)=>{const d=parseDate(r[0]);if(!d||d<P.s||d>P.e||!r[2]||/^開帳/.test(String(r[9]||'')))return;list.push({inv:true,ix:ix,_r:r,d:d,row:1e6+ix,type:'投資',twd:0,code:String(r[2]),name:r[3]||'',act:r[4]||'',qty:num(r[5]),price:num(r[6]),cash:num(r[11]),cur:r[18]||'TWD',pay:r[19]||r[1]||''});});list.sort((a,b)=>(b.d-a.d)||(b.row-a.row));}
   const box=$('#lList');box.innerHTML='';
   if(S._instNote)box.appendChild(el('div',{class:'note',style:'margin:8px 0'},[S._instNote]));
   if(!list.length){box.appendChild(el('div',{class:'empty'},[S.loaded?(pend?'沒有待核實的紀錄':'這段期間沒有紀錄'):'載入中']));return;}
   let lastDay='';list.forEach(t=>{const k=iso(t.d);if(k!==lastDay&&(L.mode!=='日'||pend)){lastDay=k;const dayTot=list.filter(x=>iso(x.d)===k&&x.type==='支出').reduce((n,x)=>n+x.twd,0);
       box.appendChild(el('div',{class:'dayh'},[el('span',{},[p2(t.d.getMonth()+1)+'/'+p2(t.d.getDate())+'（'+WD[t.d.getDay()]+'）']),el('span',{class:'num'},[dayTot?'−'+fmt(dayTot):''])]));}
-    box.appendChild(txRow(t,openTxEdit));});
+    box.appendChild(t.inv?invRow(t):txRow(t,openTxEdit));});
 }
+function invRow(t){const c=t.cash==null?0:t.cash;return el('div',{class:'rowi tap',onclick:()=>openInvEdit(t)},[el('span',{class:'cicon',style:'color:var(--sky)',html:ic('trending-up',18)}),
+    el('div',{class:'t'},[el('b',{},[t.code+' '+t.name]),el('small',{},[t.act+(t.act==='股利'?'':' '+fmt(t.qty)+' 股 @ '+fmt(t.price))+' · '+acctShort(t.pay)])]),
+    el('div',{class:'v'},[el('div',{class:'num',style:'font-size:16px;font-weight:600;color:'+(c>0?'var(--mint)':'var(--tx)')},[(c<0?'−':c>0?'＋':'')+fmt(Math.abs(c))+(t.cur!=='TWD'?' '+t.cur:'')]),el('div',{},[el('span',{class:'tag b'},['投資'])])])]);}
 function shift(n){const L=S.ledger,a=new Date(L.anchor);if(L.mode==='日')a.setDate(a.getDate()+n);else if(L.mode==='週')a.setDate(a.getDate()+7*n);else a.setMonth(a.getMonth()+n,1);L.anchor=a;renderLedger();}
 $('#lMode').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.ledger.mode=b.dataset.v;renderLedger();}});
 $('#lFilter').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.ledger.filter=b.dataset.v;renderLedger();}});
@@ -844,6 +848,46 @@ $('#lPrev').addEventListener('click',()=>shift(-1));$('#lNext').addEventListener
 $('#lVerifyAll').addEventListener('click',async()=>{const b=$('#lVerifyAll');const list=txObjs().filter(t=>t.ver==='待核實');if(!list.length)return;
   if(!b.dataset.c){b.dataset.c='1';b.textContent='再按一次：'+list.length+' 筆全部照現況核實';setTimeout(()=>{delete b.dataset.c;b.textContent='全部核實';},3000);return;}
   b.disabled=true;try{for(const t of list){const r=await rowOfId(t.id);await io.set('交易!Y'+r,[['已核實']]);}toast('已核實 '+list.length+' 筆');await refreshTx();}catch(e){toast(errText(e),6000);}finally{b.disabled=false;delete b.dataset.c;b.textContent='全部核實';}});
+
+/* edit / delete one stock trade (投資交易 row = index + 2) */
+function openInvEdit(t){
+  const r=t._r,row=t.ix+2,cur=r[18]||'TWD',twd=cur==='TWD';
+  const s=openSheet('編輯股票交易',t.code+' '+t.name+' · 投資');
+  const date=fld(s,'交易日',el('input',{type:'date',value:iso(t.d)}));
+  const act=el('select');['買進','賣出','股利'].forEach(x=>act.appendChild(el('option',{value:x},[x])));act.value=t.act||'買進';fld(s,'動作',act);
+  const code=fld(s,'代號',el('input',{value:t.code}));const name=fld(s,'名稱',el('input',{value:t.name}));
+  const qty=fld(s,'股數',el('input',{inputmode:'decimal',value:t.qty==null?'':t.qty}));
+  const price=fld(s,'成交價（股利填每股金額）',el('input',{inputmode:'decimal',value:t.price==null?'':t.price}));
+  const tot=fld(s,'實際扣款／入帳金額'+(twd?'':'（'+cur+'）'),el('input',{inputmode:'decimal',value:t.cash==null?'':Math.abs(t.cash)}));
+  const hint=el('div',{class:'note',style:'margin:4px 0 0'},['']);s.appendChild(hint);
+  const sd=parseDate(r[17]);const settle=fld(s,'交割日（扣帳日）',el('input',{type:'date',value:sd?iso(sd):iso(t.d)}));
+  const sec=fld(s,'證券戶',acctSelect(r[1]||'',a=>a.type==='證券'));
+  const pay=fld(s,'扣款／入帳帳戶',acctSelect(r[19]||r[1]||'',a=>['活存','現金','證券'].includes(a.type)));
+  const note=fld(s,'備註',el('input',{value:r[9]||''}));
+  const whole=x=>twd?Math.floor(Math.round(x*1e4)/1e4):x;
+  const derive=()=>{const q=num(qty.value),p=num(price.value),a=num(tot.value);if(!q||p==null||a==null||a<0)return null;const gross=whole(q*p);
+    if(act.value==='股利')return {q,p,fee:Math.max(0,Math.round((gross-a)*100)/100)};
+    return {q,p,fee:Math.round((act.value==='買進'?a-gross:gross-a)*100)/100};};
+  const showHint=()=>{const d=derive();hint.textContent=d?('成交金額 '+fmt(whole(d.q*d.p))+'、手續費（含稅費）'+fmt(d.fee)+'；持有成本不含手續費'):'請填股數、成交價、實際金額';hint.style.color=d&&d.fee<0?'var(--coral)':'';};
+  [qty,price,tot,act].forEach(x=>x.addEventListener('input',showHint));act.addEventListener('change',showHint);showHint();
+  const same=async()=>{const c=await io.get('投資交易!A'+row+':C'+row);const x=(c&&c[0])||[];return String(x[2]||'')===String(r[2]||'');};
+  const save=el('button',{class:'btn',style:'margin-top:8px'},['儲存']);s.appendChild(save);
+  save.addEventListener('click',async()=>{
+    const d=derive();if(!d){toast('請填股數、成交價、實際金額');return;}if(d.fee<0){toast('實際金額比成交金額還少，請檢查');return;}
+    if(!code.value.trim()){toast('請填代號');return;}if(!pay.value){toast('請選扣款帳戶');return;}
+    save.disabled=true;save.innerHTML='<span class="spin"></span>';
+    try{if(!(await same()))throw {code:'local',message:'試算表的列已經變動，請重新整理後再改'};
+      const cd=code.value.trim();const dt=ymd(parseDate(date.value)||t.d),st=ymd(parseDate(settle.value)||parseDate(date.value)||t.d);
+      await io.set('投資交易!A'+row+':J'+row,[[dt,sec.value||r[1]||'',/^0\d/.test(cd)?"'"+cd:cd,name.value.trim(),act.value,d.q,d.p,d.fee,0,note.value.trim()]]);
+      await io.set('投資交易!Q'+row+':T'+row,[[r[16]||(/^\d/.test(cd)?'台股':'美股'),st,cur,pay.value]]);
+      closeSheet();toast('已儲存');await loadAll();
+    }catch(e){console.error(e);toast(errText(e),6000);save.disabled=false;save.textContent='儲存';}
+  });
+  const del=el('button',{class:'btn danger'},['刪除這筆']);s.appendChild(del);
+  twoTap(del,'刪除這筆',async()=>{if(!(await same()))throw {code:'local',message:'試算表的列已經變動，請重新整理後再改'};
+    await io.set('投資交易!A'+row+':J'+row,[['','','','','','','','','','']]);await io.set('投資交易!Q'+row+':T'+row,[['','','','']]);closeSheet();toast('已刪除');await loadAll();});
+  s.appendChild(el('button',{class:'btn ghost',onclick:closeSheet},['取消']));
+}
 
 /* ---------- sheets (modal) ---------- */
 function openSheet(title,sub){const s=$('#sheet');s.innerHTML='';s.appendChild(el('h3',{},[title]));if(sub)s.appendChild(el('div',{class:'note',style:'margin:0'},[sub]));$('#shMask').classList.add('on');s.scrollTop=0;return s;}
@@ -958,7 +1002,7 @@ function renderDash(){
     c.appendChild(g);body.appendChild(c);
     const as=S.accounts.filter(a=>isAssetType(a.type)&&a.status==='使用中'&&(a.bal||a.init!==''));
     const c2=el('div',{class:'card',style:'margin-top:10px;padding:8px 12px'},[el('h2',{style:'margin:4px 0'},['帳戶餘額'])]);
-    const nmOf=a=>(a.bankName&&a.bankName!=='?'?a.bankName:a.bank)+' '+(a.use||a.sub||a.type);
+    const nmOf=a=>a.alias||((a.bankName&&a.bankName!=='?'?a.bankName:a.bank)+' '+(a.use||a.sub||a.type));
     const twdAs=as.filter(a=>a.cur==='TWD'),fxAs=as.filter(a=>a.cur!=='TWD').sort((x,y)=>String(x.cur).localeCompare(String(y.cur))||nmOf(x).localeCompare(nmOf(y)));
     const subH=(txt,sum)=>el('div',{style:'display:flex;justify-content:space-between;align-items:baseline;margin:8px 0 2px'},[el('span',{class:'mu',style:'font-size:12px'},[txt]),sum==null?null:el('span',{class:'mu num',style:'font-size:12px'},[sum])]);
     if(twdAs.length){c2.appendChild(subH('台幣','合計 '+fmt(twdAs.reduce((s,a)=>s+(a.bal||0),0))));
@@ -1115,7 +1159,7 @@ const SCHEMA={
     {k:'bank',l:'銀行',t:'select',opts:()=>S.banks.map(b=>({v:b.code,l:b.name+'（'+b.code+'）'})),req:true},
     {k:'type',l:'類型',t:'select',opts:()=>S.acctTypes.map(a=>({v:a.name,l:a.name})),req:true},
     {k:'cur',l:'幣別',t:'select',opts:()=>S.currencies.map(c=>({v:c,l:c})),req:true,def:'TWD'},
-    {k:'sub',l:'子帳戶代號（同銀行同類型有多個時填，例 1、2、KOKO）'},{k:'use',l:'用途／卡名'},
+    {k:'sub',l:'子帳戶代號（同銀行同類型有多個時填，例 1、2、KOKO）'},{k:'use',l:'用途／卡名'},{k:'alias',l:'顯示名稱（自己取，例：國泰證券；留空＝自動用「銀行＋用途」）'},
     {k:'close',l:'結帳日',t:'number',when:v=>v.type==='信用卡'},{k:'pay',l:'繳款日',t:'number',when:v=>v.type==='信用卡'},{k:'off',l:'繳款月（0 當月、1 次月）',t:'number',when:v=>v.type==='信用卡'},
     {k:'limit',l:'額度',t:'number',when:v=>v.type==='信用卡'},{k:'rate',l:'利率（例 13.5%）',when:v=>['信用卡','貸款','定存'].includes(v.type)},{k:'due',l:'到期日（yyyy/mm/dd）',when:v=>v.type==='定存'},
     {k:'init',l:'初始餘額（該帳戶幣別）',t:'number',when:v=>isAssetType(v.type)},{k:'initDate',l:'初始日期（yyyy/mm/dd；空白＝記帳起始日）',when:v=>isAssetType(v.type)},
@@ -1142,7 +1186,7 @@ const SCHEMA={
     {k:'amt',l:'金額',t:'number',req:true},{k:'cycle',l:'週期',t:'select',opts:()=>['每月','每季','每年','自訂'].map(x=>({v:x,l:x})),req:true,def:'每月'},
     {k:'from',l:'起日（yyyy/mm/dd）',when:v=>v.cycle==='自訂'},{k:'to',l:'迄日（yyyy/mm/dd）',when:v=>v.cycle==='自訂'},{k:'alert',l:'警示線（例 80%）',def:'80%'}]}
 };
-const KEYMAP={accounts:{bank:2,cur:4,type:5,sub:6,use:7,close:8,pay:9,off:10,limit:11,rate:12,due:13,nw:14,note:15,status:16,init:17,initDate:18},cats:{cat:0,sub:1,nature:2,group:3,note:5},
+const KEYMAP={accounts:{bank:2,cur:4,type:5,sub:6,use:7,close:8,pay:9,off:10,limit:11,rate:12,due:13,nw:14,note:15,status:16,init:17,initDate:18,alias:22},cats:{cat:0,sub:1,nature:2,group:3,note:5},
   commits:{id:0,name:1,type:2,acct:3,algo:4,principal:5,rate:6,n:7,first:8,day:9,per:10,interest:11,note:21,end:22,isub:27},budgets:{id:0,name:1,otype:2,obj:3,amt:4,cycle:5,from:6,to:7,alert:8}};
 function listOf(t){return t==='accounts'?S.accounts:t==='cats'?S.cats:t==='commits'?S.commits:S.budgets;}
 function nextId(t){const list=t==='commits'?S.commits:S.budgets,pre=t==='commits'?'CM-':'B-';const n=Math.max.apply(null,[0].concat(list.map(c=>parseInt(String(c.id).replace(/\D/g,''),10)||0)));return pre+p2(n+1);}
@@ -1195,7 +1239,7 @@ async function saveSetting(t,item,v){
   const sc=SCHEMA[t],km=KEYMAP[t];const raw=item?item._raw.slice():[];
   sc.cols.forEach(c=>{if(c.ro&&item)return;raw[km[c.k]]=cellVal(c,v[c.k]||'');});
   const at=k=>raw[k]==null?'':raw[k];let row;
-  if(t==='accounts'){row=item?item._row:nextRowOf(S.accounts);const vals=[];for(let k=4;k<=18;k++)vals.push(at(k));if(!vals[12])vals[12]='使用中';await io.set('帳戶!C'+row,[[at(2)]]);await io.set('帳戶!E'+row+':S'+row,[vals]);}
+  if(t==='accounts'){row=item?item._row:nextRowOf(S.accounts);const vals=[];for(let k=4;k<=18;k++)vals.push(at(k));if(!vals[12])vals[12]='使用中';await io.set('帳戶!C'+row,[[at(2)]]);await io.set('帳戶!E'+row+':S'+row,[vals]);await io.set('帳戶!W'+row,[[at(22)]]);}
   else if(t==='cats'){if(item)row=item._row;else{const ni=S.catsRaw.findIndex(r=>r[0]&&String(r[0]).startsWith('※'));if(ni>=0){row=ni+2;await io.set('類別!A'+(row+1),[[S.catsRaw[ni][0]]]);}else row=S.catsRaw.filter(r=>r[0]).length+2;}
     await io.set('類別!A'+row+':D'+row,[[at(0),at(1),at(2),at(3)]]);await io.set('類別!F'+row,[[at(5)]]);}
   else if(t==='commits'){row=item?item._row:nextRowOf(S.commits);
@@ -1326,7 +1370,7 @@ function renderSettings(){
     const order=['信用卡','活存','現金','定存','證券','應收款','貸款','分期'];const types=Array.from(new Set(S.accounts.map(a=>a.type))).sort((a,b)=>(order.indexOf(a)+99)%99-(order.indexOf(b)+99)%99);
     const g=el('div',{class:'grid2'});
     types.forEach(ty=>{const c=el('div',{class:'card',style:'padding:8px 12px'});c.appendChild(el('h2',{style:'display:flex;align-items:center;gap:6px;margin:4px 0'},[I(TYPE_ICON[ty]||'wallet',16),ty]));
-      S.accounts.filter(a=>a.type===ty).forEach(a=>{const i=S.accounts.indexOf(a);const tail=(String(a.use||'').match(/尾號\s*[\w-]+/)||[''])[0],rest=String(a.use||'').replace(tail,'').trim();const nm=(a.bankName&&a.bankName!=='?'?a.bankName:a.bank)+(rest?' '+rest:(tail?'':' '+(a.sub||a.type)));const cur=a.cur||'TWD';const sub=(ty==='信用卡'?'結帳 '+(a.close||'—')+' 日・繳款 '+(a.pay||'—')+' 日'+(a.limit?'・額度 '+a.limit:''):a.id)+(tail?'・'+tail:'');
+      S.accounts.filter(a=>a.type===ty).forEach(a=>{const i=S.accounts.indexOf(a);const tail=(String(a.use||'').match(/尾號\s*[\w-]+/)||[''])[0],rest=String(a.use||'').replace(tail,'').trim();const nm=a.alias||((a.bankName&&a.bankName!=='?'?a.bankName:a.bank)+(rest?' '+rest:(tail?'':' '+(a.sub||a.type))));const cur=a.cur||'TWD';const sub=(ty==='信用卡'?'結帳 '+(a.close||'—')+' 日・繳款 '+(a.pay||'—')+' 日'+(a.limit?'・額度 '+a.limit:''):a.id)+(tail?'・'+tail:'');
         c.appendChild(el('div',{class:'rowi tap',style:a.status!=='使用中'?'opacity:.55':'',onclick:()=>openEditor('accounts',i)},[el('span',{class:'ctag '+(['TWD','USD','JPY','EUR'].includes(cur)?cur:'X')},[cur]),el('div',{class:'t'},[el('b',{},[nm]),el('small',{},[sub])]),el('div',{class:'v'},[isAssetType(ty)?el('div',{class:'num',style:'font-weight:600'+(a.bal<0?';color:var(--coral)':'')},[fmt(a.bal||0)]):null,a.status!=='使用中'?el('span',{class:'tag'},[a.status]):(isAssetType(ty)&&a.init===''?el('span',{class:'tag a'},['未設初始餘額']):null)])]));});
       g.appendChild(c);});
     body.appendChild(g);if(!S.accounts.length)body.appendChild(el('div',{class:'card empty'},[S.loaded?'還沒有帳戶':'載入中']));
