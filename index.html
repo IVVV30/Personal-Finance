@@ -140,6 +140,7 @@ nav .badge{position:absolute;top:4px;left:calc(50% + 6px);background:var(--coral
 .sheet h3{margin:0;font-size:16px}
 .sheet .fl{font-size:12px;color:var(--mu);margin-top:4px}
 .sheet input,.sheet select{width:100%;border:1px solid var(--line);background:var(--s2);border-radius:var(--r);padding:9px 10px;min-height:42px}
+.sheet select{appearance:none;-webkit-appearance:none;height:44px;line-height:24px;padding-right:36px;color:var(--tx);text-overflow:ellipsis;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A94A8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 10px center;background-size:18px}
 .sheet input:disabled,.sheet select:disabled{opacity:.6}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px}
 .pick button{border:1px solid var(--line);background:var(--s2);border-radius:9px;height:42px;display:flex;align-items:center;justify-content:center}
@@ -616,19 +617,25 @@ function syncFields(){
 }
 function pickCat(n){S.cat=n;S.sub='';const subs=catsForType(S.type).filter(c=>c.cat===n).map(c=>c.sub).filter(Boolean);if(subs.length===1)S.sub=subs[0];if(n==='工作'&&S.type==='支出')S.pp='公';renderAdd();if(S.sub)prefill();}
 function pickSub(s){S.sub=s;renderAdd();prefill();}
+/* merchant default follows 子類別 + 帳戶: the latest record with the same sub-category AND the same account */
+function prefillMerchant(){
+  if(S.type==='轉帳'||isInvest()||!S.sub)return;if($('#fMerchant').value&&!S.auto.merchant)return;
+  const from=$('#fFrom').value;const last=txObjs().filter(t=>t.cat===S.cat&&t.sub===S.sub&&t.type===S.type&&t.from===from&&t.merchant&&!isSystem(t)).sort((a,b)=>(b.d-a.d)||(b.row-a.row))[0];
+  $('#fMerchant').value=last?last.merchant:'';setAuto('merchant',!!last);
+}
 function prefill(){
   if(S.type==='轉帳'||isInvest())return;
   const last=txObjs().filter(t=>t.cat===S.cat&&t.sub===S.sub&&t.type===S.type&&!isSystem(t)).sort((a,b)=>(b.d-a.d)||(b.row-a.row))[0];
   if(!last)return;
   const f=$('#fFrom');if(Array.from(f.options).some(o=>o.value===last.from)){f.value=last.from;setAuto('from',true);}
   if(S.type==='支出'&&last.pp&&S.pp!=='分攤'){S.pp=last.pp==='公'?'公':'私';$('#fPP').textContent=ppText();setAuto('pp',true);}
-  if(!$('#fMerchant').value||S.auto.merchant){$('#fMerchant').value=last.merchant||'';setAuto('merchant',!!last.merchant);}
+  prefillMerchant();
   if(S.inst)instRecalc();
 }
 function setType(t){S.type=t;S.cat='';S.sub='';S.auto={};['from','pp','merchant'].forEach(k=>setAuto(k,false));fillAccounts(false);renderAdd();}
 $('#typeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setType(b.dataset.v);});
 $('#fPP').addEventListener('click',()=>{S.pp=S.pp==='私'?'公':S.pp==='公'?'分攤':'私';setAuto('pp',false);$('#lFrom').textContent=S.pp==='分攤'&&S.type==='支出'?'入帳帳戶':S.type==='收入'?'入帳帳戶':S.type==='轉帳'?'從帳戶':'帳戶';if(S.pp==='分攤')toast('分攤：別人還你的錢，會沖銷這個類別的支出，不算收入',4000);$('#fPP').textContent=ppText();});
-$('#fFrom').addEventListener('change',()=>{setAuto('from',false);if(S.inst)instRecalc();});
+$('#fFrom').addEventListener('change',()=>{setAuto('from',false);prefillMerchant();if(S.inst)instRecalc();});
 $('#fTo').addEventListener('change',syncFields);
 $('#fCur').addEventListener('change',renderAmt);
 $('#fDate').addEventListener('change',()=>{if(S.inst)instRecalc();if(isInvest())settleCalc();});
