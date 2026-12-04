@@ -1058,7 +1058,7 @@ function renderDash(){
           el('div',{style:'display:flex;justify-content:space-between'},[el('span',{class:'mu'},['已刷未出帳']),el('b',{class:'num'},[fmt(un)])]),
           lim?hpBar(Math.max(0,1-(owe+un)/lim),(owe+un)/lim>0.8?'r':(owe+un)/lim>0.5?'a':''):null,
           el('div',{class:'budline'},[el('span',{},['下期繳款日 '+(r['下期繳款日']||'—')]),lim?el('span',{},['額度 '+fmt(lim)]):null])]),
-        a?el('button',{class:'btn ghost sm',style:'margin-top:8px;width:100%',onclick:()=>openBillInst(a)},['帳單分期']):null]));});
+        a?el('div',{style:'display:flex;gap:8px;margin-top:8px'},[el('button',{class:'btn sm'+(owe>0?'':' ghost'),style:'flex:1',onclick:e=>{e.stopPropagation();openPayCard(a,owe,r['最近結帳日期']);}},['繳卡費']),el('button',{class:'btn ghost sm',style:'flex:1',onclick:e=>{e.stopPropagation();openBillInst(a);}},['帳單分期'])]):null]));});
     body.appendChild(g);const tot=rows.find(r=>r['卡片']==='合計');
     if(tot)body.appendChild(el('div',{class:'note'},['四卡合計：本期應繳 '+fmt(tot['本期應繳(推算)'])+'，已刷未出帳 '+fmt(tot['已刷未出帳'])+'。本期應繳含進行中的卡分期。']));
     if(!rows.length)body.appendChild(el('div',{class:'card empty'},['沒有使用中的信用卡']));
@@ -1375,6 +1375,29 @@ function openAdjust(a){
     try{await io.set('帳戶!R'+a._row,[[Math.round(((num(a.init)||0)+d)*100)/100]]);closeSheet();toast('已設定初始餘額');await loadAll();}catch(e){console.error(e);toast(errText(e),6000);b2.disabled=false;}});
 }
 function nextBillMonth(card,d){const close=parseInt(card.close,10)||31,off=parseInt(card.off,10)||0;let by=d.getFullYear(),bm=d.getMonth()+(d.getDate()<=close?0:1)+off;while(bm>11){bm-=12;by++;}return by+'/'+p2(bm+1);}
+/* pay the current card bill from a bank account: one 還款 row (account -> card), dated today unless changed */
+function openPayCard(card,owe,closeLabel){
+  const s=openSheet('繳卡費',acctShort(card.id)+(closeLabel?'・'+closeLabel+' 結帳這一期':'')+'・本期未繳 '+fmt(owe||0));
+  const amt=fld(s,'繳款金額',el('input',{inputmode:'decimal',value:owe>0?owe:''}));
+  const sav=a=>a.type==='活存'&&a.cur==='TWD';const salAcct=(S.commits.find(x=>x.type==='收入'&&x.status==='收入中')||{}).acct||'';
+  const cand=S.accounts.filter(a=>a.status==='使用中'&&sav(a));const def=ls('paycard:'+card.id)||(cand.find(a=>a.bank===card.bank)||cand.find(a=>a.id===salAcct)||cand[0]||{}).id||'';
+  const from=fld(s,'從哪個帳戶扣',acctSelect(def,sav));
+  const bal=el('div',{class:'note',style:'margin:0'});s.appendChild(bal);
+  const date=fld(s,'繳費日期',el('input',{type:'date',value:iso(today())}));
+  const note=fld(s,'備註',el('input',{value:''}));
+  const showBal=()=>{const a=acct(from.value),v=num(amt.value)||0;if(!a){bal.textContent='';return;}const left=(a.bal||0)-v;bal.textContent=acctShort(a.id)+' 目前餘額 '+fmt(a.bal||0)+(v?'，繳完剩 '+fmt(left):'');bal.style.color=left<0?'var(--coral)':'';};
+  from.addEventListener('change',showBal);amt.addEventListener('input',showBal);showBal();
+  const btn=el('button',{class:'btn',style:'margin-top:8px'},['確認繳費']);s.appendChild(btn);s.appendChild(el('button',{class:'btn ghost',onclick:closeSheet},['取消']));
+  btn.addEventListener('click',async()=>{const v=num(amt.value),d=parseDate(date.value)||today();
+    if(!v||v<=0){toast('請填繳款金額');return;}if(!from.value){toast('請選扣款帳戶');return;}
+    btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+    try{const colA=await io.get('交易!A1:A');const r=colA.length+1,id=newId(),nt=note.value.trim();
+      await writeTx(r,[ymd(d),'還款',from.value,card.id,v,'TWD','轉帳','帳戶互轉','繳卡費','','','私','','繳卡費'+(closeLabel?'（'+closeLabel+' 結帳）':'')+(nt?'；'+nt:'')],{id});
+      ls('paycard:'+card.id,from.value);closeSheet();
+      toast('已繳 '+acctShort(card.id)+' '+fmt(v),5000,'復原',async()=>{try{const rr=await rowOfId(id);await clearTx(rr);toast('已復原');await refreshTx();renderAll();}catch(e){toast(errText(e),5000);}});
+      await refreshTx();renderAll();
+    }catch(e){console.error(e);toast(errText(e),6000);btn.disabled=false;btn.textContent='確認繳費';}});
+}
 function openBillInst(card){
   const s=openSheet('帳單分期',acctShort(card.id)+'・把這期卡費的一部分轉成分期。不會新增支出，各筆消費的類別和預算不受影響。');
   const prin=fld(s,'分期本金',el('input',{inputmode:'decimal',placeholder:'要分期的金額'}));
