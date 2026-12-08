@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>個人財務監控</title>
+<meta name="claude:search" content="個人財務監控：記帳與資產監控儀表板，資料存在 Google 試算表。可以記一筆收支、看每月帳務明細、預算使用率、信用卡應繳與投資持倉。深色介面的手機版記帳工具，也可稱為記帳 App、預算追蹤、個人理財儀表板。">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -904,13 +905,14 @@ function renderLedger(){
   list.sort((a,b)=>(b.d-a.d)||(b.row-a.row));
   let exp=0,inc=0,pub=0,back=0;list.forEach(t=>{if(t.type==='支出'){if(t.pp==='公')pub+=t.twd;else exp+=t.twd;}else if(t.type==='收入'){if(t.sub==='回款')back+=t.twd;else if(t.merchant!=='餘額調整')inc+=t.twd;}});
   const sum=$('#lSum');sum.innerHTML='';
-  let tiles=[[(L.mode==='月'&&!pend?'消費總額':'支出')+'・'+list.length+' 筆',fmt(exp),'var(--coral)'],['收入（不含回款）',fmt(inc),'var(--mint)'],['公務代墊／公司回款',fmt(pub)+'／'+fmt(back),'var(--sky)']];
+  let tiles=[[(L.mode==='月'&&!pend?'消費總額':'支出')+'・'+list.length+' 筆',fmt(exp),'var(--coral)'],['收入',fmt(inc),'var(--mint)'],['公務代墊／回款',fmt(pub)+'／'+fmt(back),'var(--sky)','wide']];
   if(AC){const a=acct(AC),card=a.type==='信用卡';let out=0,inn=0;list.forEach(t=>{if(t.type==='收入'){if(t.from===AC)inn+=t.twd;}else{if(t.from===AC)out+=t.twd;if(t.to===AC)inn+=t.twd;}});
     if(!pend)(S.inv||[]).forEach(r=>{const d=parseDate(r[0]);if(!d||d<P.s||d>P.e||!r[2]||/^開帳/.test(String(r[9]||''))||(r[19]||r[1]||'')!==AC)return;const c=num(r[11])||0;if(c<0)out-=c;else inn+=c;});
     tiles=[[(card?'刷卡':'支出／轉出')+'・'+list.length+' 筆',fmt(out),'var(--coral)'],[card?'繳款／退款':'收入／轉入',fmt(inn),'var(--mint)'],card?['這段期間淨增加',fmt(out-inn),'var(--amber)']:['這段期間淨變動',(inn-out>=0?'＋':'−')+fmt(Math.abs(inn-out)),'var(--amber)']];
     if(isAssetType(a.type))tiles.push(['目前餘額',fmt(a.bal||0)+(a.cur!=='TWD'?' '+a.cur:''),'var(--sky)']);}
   S._instNote='';
-  tiles.forEach(x=>sum.appendChild(el('div',{class:'sum'},[el('small',{},[x[0]]),el('b',{class:'num',style:'color:'+x[2]},[x[1]])])));
+  sum.style.gridTemplateColumns=tiles.some(x=>x[3]==='wide')?tiles.map(x=>x[3]==='wide'?'1.5fr':'1fr').join(' '):'';
+  tiles.forEach(x=>sum.appendChild(el('div',{class:'sum'},[el('small',{},[x[0]]),el('b',{class:'num',style:'color:'+x[2]+(x[3]==='wide'?';white-space:nowrap':'')},[x[1]])])));
   if(!pend){(S.inv||[]).forEach((r,ix)=>{const d=parseDate(r[0]);if(!d||d<P.s||d>P.e||!r[2]||/^開帳/.test(String(r[9]||''))||(AC&&(r[19]||r[1]||'')!==AC))return;list.push({inv:true,ix:ix,_r:r,d:d,row:1e6+ix,type:'投資',twd:0,code:String(r[2]),name:r[3]||'',act:r[4]||'',qty:num(r[5]),price:num(r[6]),cash:num(r[11]),cur:r[18]||'TWD',pay:r[19]||r[1]||''});});list.sort((a,b)=>(b.d-a.d)||(b.row-a.row));}
   const box=$('#lList');box.innerHTML='';
   if(S._instNote)box.appendChild(el('div',{class:'note',style:'margin:8px 0'},[S._instNote]));
