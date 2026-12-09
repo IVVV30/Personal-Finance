@@ -1079,14 +1079,25 @@ function renderDash(){
     const k5=dkv(dsec('⑤'));const c5=el('div',{class:'card',style:'margin-top:10px'},[el('h2',{},['固定承諾與負債'])]);const g=el('div',{class:'kv'});
     Object.keys(k5).forEach(k=>{g.appendChild(el('div',{class:'k'},[k]));g.appendChild(el('div',{class:'v num'},[fmt(k5[k].v)||'—']));});c5.appendChild(g);body.appendChild(c5);
   }else if(tab==='future'){
-    const rows=dtable(dsec('⑦')).filter(r=>r['月份']);const max=Math.max.apply(null,rows.map(r=>num(r['預估合計'])||0).concat([1]));
+    const rows=dtable(dsec('⑦')).filter(r=>r['月份']);
     const keys=[['貸款與分期','var(--sky)'],['訂閱／家用／固定','var(--amber)'],['卡帳單(已知)','var(--coral)']];
+    const ctype={};S.commits.forEach(c=>{ctype[c.id]=['貸款','卡分期','無卡分期'].includes(c.type)?keys[0][0]:keys[1][0];});
+    const txs=txObjs().filter(t=>t.cid&&t.type!=='收入'&&t.d);
+    const actual=rows.map(r=>{const d=parseDate(r['月份']);const o={};keys.forEach(k=>o[k[0]]=0);if(!d)return o;
+      txs.forEach(t=>{if(t.d.getFullYear()===d.getFullYear()&&t.d.getMonth()===d.getMonth()){const k=ctype[t.cid]||keys[1][0];o[k]+=t.twd||0;}});return o;});
+    const max=Math.max.apply(null,rows.map((r,i)=>Math.max(num(r['預估合計'])||0,keys.reduce((a,k)=>a+actual[i][k[0]],0))).concat([1]));
     const c=el('div',{class:'card'});c.appendChild(el('h2',{},['每月已經被綁住的錢']));
     c.appendChild(el('div',{class:'legend'},keys.map(k=>el('span',{},[el('i',{style:'background:'+k[1]}),k[0]]))));
-    rows.forEach(r=>{const tot=num(r['預估合計'])||0;const bar=el('div',{class:'fbar',style:'width:'+Math.max(4,tot/max*100)+'%'});
-      keys.forEach(k=>{const v=num(r[k[0]])||0;if(v>0)bar.appendChild(el('div',{style:'width:'+(v/tot*100)+'%;background:'+k[1],title:k[0]+' '+fmt(v)}));});
-      c.appendChild(el('div',{style:'margin-bottom:10px'},[el('div',{style:'display:flex;justify-content:space-between;margin-bottom:3px'},[el('span',{class:'num'},[String(r['月份'])+(r['備註']?'　'+r['備註']:'')]),el('b',{class:'num'},[fmt(tot)])]),bar,
-        el('div',{class:'budline'},[el('span',{},[keys.map(k=>fmt(r[k[0]])).join(' ＋ ')]),num(r['已實際記帳(承諾扣款)'])?el('span',{},['已記 '+fmt(r['已實際記帳(承諾扣款)'])]):null])]));});
+    c.appendChild(el('div',{class:'note',style:'margin:0 0 8px'},['每條上半（淡）＝承諾表預估、下半＝交易表已寫入的各期（含待核實，不含收入與浮動支出）']));
+    const half=(vals,tot,fade)=>{const row=el('div',{style:'display:flex;height:50%;width:'+Math.max(4,tot/max*100)+'%'+(fade?';opacity:.45':'')});
+      keys.forEach(k=>{const v=vals[k[0]]||0;if(v>0&&tot>0)row.appendChild(el('div',{style:'width:'+(v/tot*100)+'%;background:'+k[1],title:k[0]+' '+fmt(v)}));});return row;};
+    rows.forEach((r,i)=>{const est={};keys.forEach(k=>est[k[0]]=num(r[k[0]])||0);const tot=num(r['預估合計'])||0;
+      const act=actual[i];const atot=keys.reduce((a,k)=>a+act[k[0]],0);
+      const line=(label,vals,sum)=>el('div',{class:'budline',style:'margin:2px 0'},[el('span',{},[label+'　'+keys.filter(k=>k[0]!=='卡帳單(已知)'||vals[k[0]]).map(k=>fmt(vals[k[0]]||0)).join(' ＋ ')]),el('b',{class:'num',style:'color:var(--tx)'},[fmt(sum)])]);
+      const bar=el('div',{class:'fbar',style:'flex-direction:column;height:22px'},[half(est,tot,true),half(act,atot,false)]);
+      c.appendChild(el('div',{style:'margin-bottom:12px'},[
+        el('div',{style:'margin-bottom:2px'},[el('span',{class:'num',style:'font-weight:600'},[String(r['月份'])+(r['備註']?'　'+r['備註']:'')])]),
+        line('承諾',est,tot),bar,line('已記',act,atot)]));});
     body.appendChild(c);(dsec('⑦')||{notes:[]}).notes.forEach(n=>body.appendChild(el('div',{class:'note'},[n])));
   }else{
     const k6=dkv(dsec('⑥'));const nv=num(kvFind(k6,'淨值'));const c=el('div',{class:'card'});
