@@ -148,7 +148,7 @@ nav .badge{position:absolute;top:4px;left:calc(50% + 6px);background:var(--coral
 .selw{position:relative;width:100%;min-height:44px;border:1px solid var(--line);background:var(--s2);border-radius:var(--r);padding:9px 36px 9px 10px;display:flex;align-items:center}
 .selw .selv{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tx);line-height:24px}
 .selw::after{content:"";position:absolute;right:13px;top:50%;width:8px;height:8px;margin-top:-7px;border-right:2px solid #8A94A8;border-bottom:2px solid #8A94A8;transform:rotate(45deg);pointer-events:none}
-.selw select{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;background:none}
+.selw select,.selw select:disabled{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;background:none}
 .selw.dis{opacity:.6}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px}
 .pick button{border:1px solid var(--line);background:var(--s2);border-radius:9px;height:42px;display:flex;align-items:center;justify-content:center}
@@ -1312,9 +1312,17 @@ function renderBudget(){
   });
   if(noBud.children.length>1){noSum.textContent='不設預算的類別（'+noNames.join('、')+'）';body.appendChild(noBud);}
   if(kw)return;
-  const pj=el('div',{class:'catcard'});pj.appendChild(el('div',{class:'cathead'},[el('span',{class:'cicon',style:'color:var(--sky)',html:ic('plane',18)}),el('b',{style:'flex:1'},['專案']),el('button',{class:'lnk',onclick:()=>openEditor('budgets',-1,{otype:'專案',cycle:'自訂',lock:['otype'],note:'專案是跨類別的標籤（旅遊、案件）。佔用：花費同時算進類別預算；獨立：不算進類別預算與週額度。'})},['＋專案'])]));
-  const pn=projectsAll();pn.forEach(n=>{const b=findBudget('專案',n),cnt=txObjs().filter(t=>t.project===n).length;
-    pj.appendChild(el('div',{class:'subrow'},[el('div',{style:'min-width:0'},[el('div',{},[n,el('span',{class:'mu',style:'font-size:12px;margin-left:6px'},[cnt+' 筆'+(b&&b.from?' · '+b.from+' ～ '+(b.to||''):'')])]),budBlock(b,()=>openBudgetFor('專案',n,n),'＋設定總預算')]),el('span',{})]));});
+  const pj=el('div',{class:'catcard'});pj.appendChild(el('div',{class:'cathead'},[el('span',{class:'cicon',style:'color:var(--sky)',html:ic('plane',18)}),el('b',{style:'flex:1'},['專案']),el('button',{class:'lnk',onclick:()=>openEditor('budgets',-1,{otype:'專案',cycle:'自訂',lock:['otype'],note:'專案＝記一筆時「專案」欄填的標籤（例：沖繩旅遊）。名稱請填和標籤一樣的字，同一個標籤的花費就會算在這裡。佔用：花費同時算進類別預算；獨立：不算進類別預算與週額度。'})},['＋專案'])]));
+  const pn=projectsAll();S.prjOpen=S.prjOpen||{};
+  pn.forEach(n=>{const b=findBudget('專案',n),rows=txObjs().filter(t=>t.project===n),sp=rows.filter(t=>t.type==='支出'&&t.pp!=='公'),tot=sp.reduce((a,t)=>a+(t.twd||0),0),by={};
+    sp.forEach(t=>{const k=t.cat+'|'+t.sub;by[k]=(by[k]||0)+(t.twd||0);});
+    const isOpen=()=>!!S.prjOpen[n],wrap=el('div',{style:'margin-top:4px'+(isOpen()?'':';display:none')});
+    Object.keys(by).sort((a,b)=>by[b]-by[a]).forEach(k=>{const cs=k.split('|');wrap.appendChild(el('div',{class:'budline',style:'padding:5px 0;border-top:1px solid var(--line)'},[el('span',{},[el('span',{style:'color:'+metaOf(cs[0]).color+';margin-right:6px'},[cs[0]]),el('span',{style:'color:var(--tx)'},[cs[1]||''])]),el('b',{class:'num',style:'color:var(--tx)'},[fmt(Math.round(by[k]))])]));});
+    const nk=Object.keys(by).length,tg=el('button',{class:'lnk',style:'display:block;width:100%;text-align:left;padding:6px 0 2px;min-height:32px'},['']),tgText=()=>{tg.textContent=isOpen()?'收合明細 ▲':'展開 '+nk+' 個子類別 ▼';};tgText();
+    tg.addEventListener('click',()=>{S.prjOpen[n]=!S.prjOpen[n];wrap.style.display=isOpen()?'':'none';tgText();});
+    pj.appendChild(el('div',{class:'subrow'},[el('div',{style:'min-width:0;flex:1'},[el('div',{},[n,el('span',{class:'mu',style:'font-size:12px;margin-left:6px'},[rows.length+' 筆'+(b&&b.from?' · '+b.from+' ～ '+(b.to||''):'')])]),
+      el('div',{class:'budline',style:'margin:2px 0 4px'},[el('span',{},['累積花費 ',el('b',{class:'num',style:'color:var(--tx)'},[fmt(Math.round(tot))])])]),
+      budBlock(b,()=>openBudgetFor('專案',n,n),'＋設定總預算'),nk?tg:null,nk?wrap:null]),el('span',{})]));});
   if(!pn.length)pj.appendChild(el('div',{class:'empty'},['還沒有專案']));body.appendChild(pj);
   /* 需求群組：直接沿用「設定 → 需求群組」的分組；每個群組顯示累積花費、成員，要管控再加群組預算 */
   const gNames=Array.from(new Set(groupCats().map(c=>c.group).filter(Boolean).concat(budList().filter(b=>b.otype==='群組').map(b=>b.obj).filter(Boolean))));
@@ -1408,7 +1416,7 @@ const SCHEMA={
   budgets:{title:'預算',cols:[
     {k:'id',l:'預算ID',ro:true},{k:'name',l:'名稱',req:true},
     {k:'otype',l:'對象類型',t:'select',opts:()=>['子類別','大類別','群組','專案','總額'].map(x=>({v:x,l:x})),req:true},
-    {k:'obj',l:'對象',list:()=>Array.from(new Set(S.cats.map(c=>c.sub).concat(catNames(),S.cats.map(c=>c.group),projectsAll()).filter(Boolean))),when:v=>v.otype!=='總額'},
+    {k:'obj',l:'對象',list:()=>Array.from(new Set(S.cats.map(c=>c.sub).concat(catNames(),S.cats.map(c=>c.group),projectsAll()).filter(Boolean))),when:v=>v.otype!=='總額'&&v.otype!=='專案'},
     {k:'amt',l:'年度總額（專案填專案總額）',t:'number',req:true},{k:'cycle',l:'提醒週期（年度總額換算成每期上限）',t:'select',opts:()=>['每週','每月','每季','每年','自訂'].map(x=>({v:x,l:x==='自訂'?'自訂（專案用，填起迄日）':x})),req:true,def:'每月'},
     {k:'mode',l:'專案模式',t:'select',opts:()=>[{v:'佔用',l:'佔用：同時算進類別預算與週額度'},{v:'獨立',l:'獨立：不算進類別預算與週額度'}],when:v=>v.otype==='專案',def:'佔用'},
     {k:'from',l:'起日（yyyy/mm/dd）',when:v=>v.cycle==='自訂'},{k:'to',l:'迄日（yyyy/mm/dd）',when:v=>v.cycle==='自訂'},{k:'alert',l:'警示線（例 80%）',def:'80%'}]}
@@ -1442,7 +1450,7 @@ function openEditor(t,i,preset){
   sync();
   const btn=el('button',{class:'btn',style:'margin-top:8px'},[item?'儲存':'新增']);s.appendChild(btn);
   btn.addEventListener('click',async()=>{
-    const v=vals();for(const c of sc.cols){if(c.req&&!c.ro&&!v[c.k]&&!(c.when&&!c.when(v))){toast('請填'+c.l.split('（')[0]);inputs[c.k].focus();return;}}
+    const v=vals();if(t==='budgets'&&v.otype==='專案'&&!v.obj)v.obj=v.name;for(const c of sc.cols){if(c.req&&!c.ro&&!v[c.k]&&!(c.when&&!c.when(v))){toast('請填'+c.l.split('（')[0]);inputs[c.k].focus();return;}}
     if(t==='budgets'){const err=validateBudget(v,item);if(err){toast(err,6000);return;}}
     if(t==='cats'&&!item){if(S.cats.some(x=>x.cat===v.cat&&x.sub===v.sub)){toast('這個子類別已存在');return;}if(S.cats.some(x=>x.cat!==v.cat&&x.sub===v.sub)){toast('「'+v.sub+'」已在其他大類別使用，預算會分不清，請換個名字',5000);return;}}
     if(t==='commits'&&v.type==='分攤'&&num(v.per)>0)v.per=-num(v.per);
