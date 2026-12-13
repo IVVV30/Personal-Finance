@@ -920,10 +920,11 @@ function period(){const L=S.ledger,a=new Date(L.anchor);let s,e,label;
 function renderLedger(){
   const L=S.ledger;$$('#lMode button').forEach(b=>b.classList.toggle('on',b.dataset.v===L.mode));
   const pc=pendingCount();$$('#lFilter button').forEach(b=>{b.classList.toggle('on',b.dataset.v===L.filter);if(b.dataset.v==='pending')b.textContent='待核實'+(pc?' '+pc:'');});
-  const pend=L.filter==='pending';const P=period();$('#lLabel').textContent=pend?'所有待核實':P.label;
-  ['#lPrev','#lNext','#lToday','#lMode'].forEach(s=>$(s).style.visibility=pend?'hidden':'visible');
+  const pend=L.filter==='pending',pall=pend&&!!L.pendAll;const P=period();$('#lLabel').textContent=pall?'所有已到期待核實':P.label;
+  ['#lPrev','#lNext','#lToday','#lMode'].forEach(s=>$(s).style.visibility=pall?'hidden':'visible');
   $('#lPendBar').classList.toggle('hidden',!(pend&&pc));
-  let list=txObjs().filter(t=>t.d);{const td=today(),me=new Date(td.getFullYear(),td.getMonth()+1,0);list=pend?list.filter(t=>t.ver==='待核實'&&t.d<=me):list.filter(t=>t.d>=P.s&&t.d<=P.e);}
+  let list=txObjs().filter(t=>t.d);/* 待核實跟著上面選的日／週／月走（未來的月份也看得到預定）；另外可以切到「所有已到期」 */
+  {const td=today();list=pall?list.filter(t=>t.ver==='待核實'&&t.d<=td):list.filter(t=>t.d>=P.s&&t.d<=P.e&&(!pend||t.ver==='待核實'));}
   const AC=L.acct&&acct(L.acct)?L.acct:'';if(AC)list=list.filter(t=>t.from===AC||t.to===AC);
   {let ab=$('#lAcct');if(!ab){ab=el('div',{id:'lAcct',class:'note',style:'margin:8px 0;display:none;align-items:center;gap:8px'});const sm=$('#lSum');sm.parentNode.insertBefore(ab,sm);}
     ab.style.display=AC?'flex':'none';ab.innerHTML='';if(AC){ab.appendChild(el('span',{style:'flex:1;min-width:0;color:var(--tx)'},['只看：',el('b',{},[acctShort(AC)])]));ab.appendChild(el('button',{class:'btn ghost sm',onclick:()=>{S.ledger.acct='';renderLedger();}},['看全部']));}}
@@ -940,8 +941,11 @@ function renderLedger(){
   tiles.forEach(x=>sum.appendChild(el('div',{class:'sum'},[el('small',{},[x[0]]),el('b',{class:'num',style:'color:'+x[2]+(x[3]==='wide'?';white-space:nowrap':'')},[x[1]])])));
   if(!pend){(S.inv||[]).forEach((r,ix)=>{const d=parseDate(r[0]);if(!d||d<P.s||d>P.e||!r[2]||/^開帳/.test(String(r[9]||''))||(AC&&(r[19]||r[1]||'')!==AC))return;list.push({inv:true,ix:ix,_r:r,d:d,row:1e6+ix,type:'投資',twd:0,code:String(r[2]),name:r[3]||'',act:r[4]||'',qty:num(r[5]),price:num(r[6]),cash:num(r[11]),cur:r[18]||'TWD',pay:r[19]||r[1]||''});});list.sort((a,b)=>(b.d-a.d)||(b.row-a.row));}
   const box=$('#lList');box.innerHTML='';
+  if(pend){const td=today(),oth=pall?0:txObjs().filter(t=>t.ver==='待核實'&&t.d&&t.d<=td&&(t.d<P.s||t.d>P.e)).length;
+    if(pall)box.appendChild(el('div',{class:'note',style:'margin:8px 0;display:flex;align-items:center;gap:8px'},[el('span',{style:'flex:1'},['這裡列出所有日期已到、還沒核實的紀錄。']),el('button',{class:'btn ghost sm',onclick:()=>{S.ledger.pendAll=false;renderLedger();}},['改回依日期看'])]));
+    else if(oth)box.appendChild(el('div',{class:'note',style:'margin:8px 0;display:flex;align-items:center;gap:8px'},[el('span',{style:'flex:1'},['這段期間以外，還有 '+oth+' 筆已到期沒核實。']),el('button',{class:'btn ghost sm',onclick:()=>{S.ledger.pendAll=true;renderLedger();}},['看全部已到期'])]));}
   if(S._instNote)box.appendChild(el('div',{class:'note',style:'margin:8px 0'},[S._instNote]));
-  if(!list.length){box.appendChild(el('div',{class:'empty'},[S.loaded?(pend?'沒有待核實的紀錄':'這段期間沒有紀錄'):'載入中']));return;}
+  if(!list.length){box.appendChild(el('div',{class:'empty'},[S.loaded?(pall?'沒有已到期的待核實紀錄':pend?'這段期間沒有待核實的紀錄':'這段期間沒有紀錄'):'載入中']));return;}
   let lastDay='';list.forEach(t=>{const k=iso(t.d);if(k!==lastDay&&(L.mode!=='日'||pend)){lastDay=k;const dayTot=list.filter(x=>iso(x.d)===k&&x.type==='支出').reduce((n,x)=>n+x.twd,0);
       box.appendChild(el('div',{class:'dayh'},[el('span',{},[p2(t.d.getMonth()+1)+'/'+p2(t.d.getDate())+'（'+WD[t.d.getDay()]+'）']),el('span',{class:'num'},[dayTot?'−'+fmt(dayTot):''])]));}
     box.appendChild(t.inv?invRow(t):txRow(t,editTx));});
@@ -1280,6 +1284,7 @@ function renderBudget(){
   if(!kw)body.appendChild(el('div',{class:'catcard'},[el('div',{class:'cathead'},[el('span',{class:'cicon',style:'color:var(--mint)',html:ic('target',18)}),el('div',{style:'flex:1'},[el('b',{},['浮動額度（自動計算）']),el('div',{class:'mu',style:'font-size:12px'},['本月收入＋獎金攤平 − 固定承諾 − 存股 − 存款；週額度由它換算'])])]),
     budBlock(tot,openPlan,'＋設定總額')]));
   const names=catNames().sort((a,b)=>metaOf(a).order-metaOf(b).order);
+  const noBud=el('details',{class:'catcard'});noBud.appendChild(el('summary',{style:'cursor:pointer;color:var(--mu);padding:4px 0'},['不設預算的類別（收入、轉帳、投資）']));if(kw||S.noBudOpen)noBud.open=true;noBud.addEventListener('toggle',()=>{if(!kw)S.noBudOpen=noBud.open;});
   const subMap=subSpentMap(Y),subLab=Y===CY?'今年已花':Y>CY?Y+' 年已排定':Y+' 年已花';
   names.forEach(cat=>{
     const subs=S.cats.filter(c=>c.cat===cat&&(!kw||cat.indexOf(kw)>=0||String(c.sub||'').indexOf(kw)>=0||String(c.group||'').indexOf(kw)>=0));if(!subs.length)return;
@@ -1298,17 +1303,28 @@ function renderBudget(){
     subs.forEach(c=>{const i=S.cats.indexOf(c),sb=findBudget('子類別',c.sub),sv=subMap[cat+'|'+c.sub]||0;
       wrap.appendChild(el('div',{class:'subrow'},[el('div',{style:'min-width:0'},[el('div',{},[c.sub,el('span',{class:'mu',style:'font-size:12px;margin-left:6px'},[(c.nature||'')+(c.group?' · '+c.group:'')])]),isSpend?el('div',{class:'budline',style:'margin:2px 0 4px'},[el('span',{},[subLab+' ',el('b',{class:'num',style:'color:var(--tx)'},[fmt(Math.round(sv))])]),sv>0&&catSp>0?el('span',{},['佔 '+cat+' '+Math.round(sv/catSp*100)+'%']):null]):null,isSpend?budBlock(sb,()=>openBudgetFor('子類別',c.sub,c.sub),'＋預算'):null]),
         el('div',{style:'white-space:nowrap'},[el('button',{class:'lnk',onclick:()=>openEditor('cats',i,{lock:['cat']})},['編輯']),el('button',{class:'lnk r',onclick:()=>openCatDelete(i)},['刪除'])])]));});
-    box.appendChild(wrap);body.appendChild(box);
+    box.appendChild(wrap);if(isSpend)body.appendChild(box);else{box.style.marginTop='8px';box.style.marginBottom='0';noBud.appendChild(box);}
   });
+  if(noBud.children.length>1)body.appendChild(noBud);
   if(kw)return;
   const pj=el('div',{class:'catcard'});pj.appendChild(el('div',{class:'cathead'},[el('span',{class:'cicon',style:'color:var(--sky)',html:ic('plane',18)}),el('b',{style:'flex:1'},['專案']),el('button',{class:'lnk',onclick:()=>openEditor('budgets',-1,{otype:'專案',cycle:'自訂',lock:['otype'],note:'專案是跨類別的標籤（旅遊、案件）。佔用：花費同時算進類別預算；獨立：不算進類別預算與週額度。'})},['＋專案'])]));
   const pn=projectsAll();pn.forEach(n=>{const b=findBudget('專案',n),cnt=txObjs().filter(t=>t.project===n).length;
     pj.appendChild(el('div',{class:'subrow'},[el('div',{style:'min-width:0'},[el('div',{},[n,el('span',{class:'mu',style:'font-size:12px;margin-left:6px'},[cnt+' 筆'+(b&&b.from?' · '+b.from+' ～ '+(b.to||''):'')])]),budBlock(b,()=>openBudgetFor('專案',n,n),'＋設定總預算')]),el('span',{})]));});
   if(!pn.length)pj.appendChild(el('div',{class:'empty'},['還沒有專案']));body.appendChild(pj);
-  const adv=budList().filter(b=>b.otype==='群組');const det=el('details',{class:'catcard'});
-  det.appendChild(el('summary',{style:'cursor:pointer;color:var(--mu)'},['跨類別群組預算（選用）'+(adv.length?' '+adv.length+' 筆':'')]));
-  adv.forEach(b=>det.appendChild(el('div',{class:'subrow'},[el('div',{style:'min-width:0'},[el('div',{},[b.name,el('span',{class:'mu',style:'font-size:12px;margin-left:6px'},['群組：'+b.obj])]),budBlock(b,()=>openEditor('budgets',S.budgets.indexOf(b),{lock:['otype']}))]),el('span',{})])));
-  det.appendChild(el('button',{class:'lnk',onclick:()=>openEditor('budgets',-1,{otype:'群組',lock:['otype']})},['＋群組預算']));body.appendChild(det);
+  /* 需求群組：直接沿用「設定 → 需求群組」的分組；每個群組顯示累積花費、成員，要管控再加群組預算 */
+  const gNames=Array.from(new Set(groupCats().map(c=>c.group).filter(Boolean).concat(budList().filter(b=>b.otype==='群組').map(b=>b.obj).filter(Boolean))));
+  body.appendChild(el('div',{class:'sech',style:'display:flex;align-items:center;gap:8px'},[el('span',{style:'flex:1'},['需求群組（跨類別；在「設定 → 需求群組」調整成員）']),el('button',{class:'lnk',onclick:()=>{S.setTab='groups';go('settings');}},['去調整'])]));
+  if(!gNames.length)body.appendChild(el('div',{class:'card empty'},['還沒有需求群組']));
+  S.grpOpen=S.grpOpen||{};
+  gNames.forEach(g=>{const mem=groupCats().filter(c=>c.group===g),gb=findBudget('群組',g),gsp=mem.reduce((n,c)=>n+(subMap[c.cat+'|'+c.sub]||0),0);
+    const box=el('div',{class:'catcard'});box.appendChild(el('div',{class:'cathead'},[el('span',{class:'cicon',style:'color:var(--sky)',html:ic('tag',18)}),el('b',{style:'flex:1'},[g]),el('span',{class:'mu',style:'font-size:12px'},[mem.length+' 項'])]));
+    box.appendChild(el('div',{class:'budline',style:'margin:2px 0 4px'},[el('span',{},[subLab+' ',el('b',{class:'num',style:'color:var(--tx)'},[fmt(Math.round(gsp))])])]));
+    box.appendChild(budBlock(gb,()=>openBudgetFor('群組',g,g),'＋群組預算'));
+    const isOpen=()=>!!S.grpOpen[g],wrap=el('div',{style:'margin-top:6px'+(isOpen()?'':';display:none')});
+    mem.slice().sort((a,b)=>(subMap[b.cat+'|'+b.sub]||0)-(subMap[a.cat+'|'+a.sub]||0)).forEach(c=>{const v=subMap[c.cat+'|'+c.sub]||0;wrap.appendChild(el('div',{class:'budline',style:'padding:5px 0;border-top:1px solid var(--line)'},[el('span',{},[el('span',{style:'color:'+metaOf(c.cat).color+';margin-right:6px'},[c.cat]),el('span',{style:'color:var(--tx)'},[c.sub])]),el('b',{class:'num',style:'color:var(--tx)'},[fmt(Math.round(v))])]));});
+    const tg=el('button',{class:'lnk',style:'display:block;width:100%;text-align:left;padding:8px 0 2px;min-height:36px'},['']),tgText=()=>{tg.textContent=isOpen()?'收合成員 ▲':'展開 '+mem.length+' 個成員 ▼';};tgText();
+    tg.addEventListener('click',()=>{S.grpOpen[g]=!S.grpOpen[g];wrap.style.display=isOpen()?'':'none';tgText();});if(mem.length){box.appendChild(tg);box.appendChild(wrap);}
+    body.appendChild(box);});
 }
 $('#bSearch').addEventListener('input',renderBudget);
 $('#bNewCat').addEventListener('click',()=>openEditor('cats',-1,{sub:'一般',note:'輸入新的大類別名稱和它的第一個子類別。建好後點圖示可以換圖示和顏色。'}));
