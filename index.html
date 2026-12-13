@@ -1086,28 +1086,33 @@ function renderDash(){
     if(!rows.length)body.appendChild(el('div',{class:'card empty'},['沒有使用中的信用卡']));
   }else if(tab==='commit'){
     const sec=dsec('③');const rows=dtable(sec).filter(r=>r['項目']);const c=el('div',{class:'card',style:'padding:4px 12px'});
+    const td0=today(),mtx=txObjs().filter(t=>t.cid&&t.d&&t.d.getFullYear()===td0.getFullYear()&&t.d.getMonth()===td0.getMonth());let adj=0;
+    /* 本月已核實的承諾顯示實際入帳金額（例：影集訂閱預定 400、實際 386），和「每月固定承諾」的算法一致 */
+    const actualOf=r=>{if(r['本月狀態']!=='已入帳'||!r['承諾ID'])return null;const hit=mtx.filter(t=>t.cid===r['承諾ID']);if(!hit.length||hit.some(t=>t.ver==='待核實'))return null;return hit.reduce((n,t)=>n+(t.twd||0),0);};
     rows.forEach(r=>{if(String(r['項目']).indexOf('合計')>=0)return;const st=r['本月狀態'];const cls={'已入帳':'g','待核實':'a','未入帳':'r'}[st]||'';
+      const plan=num(r['每期金額']),act=actualOf(r),diff=act!=null&&plan!=null&&Math.round(act)!==Math.round(plan);if(diff)adj+=act-plan;
       c.appendChild(el('div',{class:'rowi'},[el('span',{class:'cicon',style:'color:var(--sky)',html:ic(r['類型']==='貸款'?'hand-coins':r['類型']==='訂閱'?'repeat':/分期/.test(r['類型'])?'receipt':'house',18)}),
         el('div',{class:'t'},[el('b',{},[r['項目']]),el('small',{},[r['類型']+' · '+acctShort(r['扣款帳戶'])+' · 每月 '+r['扣款日']+' 日'+(()=>{const c=S.commits.find(x=>x.id===r['承諾ID']);const n=c&&num(c.n);return n?' · 已繳 '+(num(c.paid)||0)+'/'+n+' 期'+(num(c.balance)?'・剩 '+fmt(c.balance):''):'';})()])]),
-        el('div',{class:'v'},[el('div',{class:'num',style:'font-weight:600'},[fmt(r['每期金額'])]),el('span',{class:'tag '+cls},[st||''])])]));});
+        el('div',{class:'v'},[el('div',{class:'num',style:'font-weight:600'},[fmt(diff?act:r['每期金額'])]),diff?el('div',{class:'mu num',style:'font-size:11px'},['預定 '+fmt(plan)]):null,el('span',{class:'tag '+cls},[st||''])])]));});
     if(!rows.length)c.appendChild(el('div',{class:'empty'},['沒有進行中的承諾']));
     body.appendChild(c);
-    const tot=rows.find(r=>String(r['項目']).indexOf('合計')>=0);if(tot)body.appendChild(el('div',{class:'note'},['本月承諾合計 '+fmt(tot['每期金額'])+'（不含卡分期）・'+(tot['本月狀態']||'')]));
+    const tot=rows.find(r=>String(r['項目']).indexOf('合計')>=0);if(tot)body.appendChild(el('div',{class:'note'},['本月承諾合計 '+fmt(num(tot['每期金額'])!=null?num(tot['每期金額'])+adj:tot['每期金額'])+'（不含卡分期；已核實的用實際金額）・'+(tot['本月狀態']||'')]));
     const k5=dkv(dsec('⑤'));const c5=el('div',{class:'card',style:'margin-top:10px'},[el('h2',{},['固定承諾與負債'])]);const g=el('div',{class:'kv'});
     Object.keys(k5).forEach(k=>{g.appendChild(el('div',{class:'k'},[k]));g.appendChild(el('div',{class:'v num'},[fmt(k5[k].v)||'—']));});c5.appendChild(g);body.appendChild(c5);
   }else if(tab==='future'){
     const rows=dtable(dsec('⑦')).filter(r=>r['月份']);
-    const keys=[['貸款與分期','var(--sky)'],['訂閱／家用／固定','var(--amber)'],['卡帳單(已知)','var(--coral)']];
-    const ctype={};S.commits.forEach(c=>{ctype[c.id]=['貸款','卡分期','無卡分期'].includes(c.type)?keys[0][0]:keys[1][0];});
+    const keys=[['貸款與分期','var(--sky)','貸款＋無卡分期'],['訂閱／家用／固定','var(--amber)','訂閱／家用／固定（非刷卡）'],['卡帳單(已知)','var(--coral)','信用卡（帳單＋卡分期＋刷卡訂閱）']];
+    const ctype={};/* 用信用卡付的（卡分期、刷卡的訂閱）一律歸紅色；藍色只有貸款與無卡分期 */
+    S.commits.forEach(c=>{ctype[c.id]=(c.type==='卡分期'||/-CC/.test(c.acct||''))?keys[2][0]:['貸款','無卡分期'].includes(c.type)?keys[0][0]:keys[1][0];});
     const txs=txObjs().filter(t=>t.cid&&t.type!=='收入'&&t.d);
     const actual=rows.map(r=>{const d=parseDate(r['月份']);const o={};keys.forEach(k=>o[k[0]]=0);if(!d)return o;
       txs.forEach(t=>{if(t.d.getFullYear()===d.getFullYear()&&t.d.getMonth()===d.getMonth()){const k=ctype[t.cid]||keys[1][0];o[k]+=t.twd||0;}});return o;});
     const max=Math.max.apply(null,rows.map((r,i)=>Math.max(num(r['預估合計'])||0,keys.reduce((a,k)=>a+actual[i][k[0]],0))).concat([1]));
     const c=el('div',{class:'card'});c.appendChild(el('h2',{},['每月已經被綁住的錢']));
-    c.appendChild(el('div',{class:'legend'},keys.map(k=>el('span',{},[el('i',{style:'background:'+k[1]}),k[0]]))));
-    c.appendChild(el('div',{class:'note',style:'margin:0 0 8px'},['每條上半（淡）＝承諾表預估、下半＝交易表已寫入的各期（含待核實，不含收入與浮動支出）']));
+    c.appendChild(el('div',{class:'legend',style:'flex-wrap:wrap'},keys.map(k=>el('span',{},[el('i',{style:'background:'+k[1]}),k[2]]))));
+    c.appendChild(el('div',{class:'note',style:'margin:0 0 8px'},['每條上半（淡）＝預估，紅色是那個月要繳的卡費。下半＝交易表已寫入的各期（含待核實）；下半的紅色只有卡分期和刷卡訂閱，不含一般刷卡。']));
     const half=(vals,tot,fade)=>{const row=el('div',{style:'display:flex;height:50%;width:'+Math.max(4,tot/max*100)+'%'+(fade?';opacity:.45':'')});
-      keys.forEach(k=>{const v=vals[k[0]]||0;if(v>0&&tot>0)row.appendChild(el('div',{style:'width:'+(v/tot*100)+'%;background:'+k[1],title:k[0]+' '+fmt(v)}));});return row;};
+      keys.forEach(k=>{const v=vals[k[0]]||0;if(v>0&&tot>0)row.appendChild(el('div',{style:'width:'+(v/tot*100)+'%;background:'+k[1],title:k[2]+' '+fmt(v)}));});return row;};
     rows.forEach((r,i)=>{const est={};keys.forEach(k=>est[k[0]]=num(r[k[0]])||0);const tot=num(r['預估合計'])||0;
       const act=actual[i];const atot=keys.reduce((a,k)=>a+act[k[0]],0);
       const line=(label,vals,sum)=>el('div',{class:'budline',style:'margin:2px 0'},[el('span',{},[label+'　'+keys.filter(k=>k[0]!=='卡帳單(已知)'||vals[k[0]]).map(k=>fmt(vals[k[0]]||0)).join(' ＋ ')]),el('b',{class:'num',style:'color:var(--tx)'},[fmt(sum)])]);
