@@ -406,7 +406,7 @@ function applyData(d){
   S.accounts=mapAcc(d.acc);
   S.catsRaw=d.cats||[];
   S.cats=S.catsRaw.map((r,ix)=>({_row:ix+2,cat:r[0],sub:r[1],nature:r[2],group:r[3],uses:r[4],note:r[5],_raw:r})).filter(c=>c.cat&&!String(c.cat).startsWith('※'));
-  S.catMeta=(d.meta||[]).map((r,ix)=>({_row:ix+2,cat:r[0],icon:r[1]||'tag',color:r[2]||'#94A3B8',order:num(r[3])||99})).filter(m=>m.cat);
+  S.catMeta=(d.meta||[]).map((r,ix)=>({_row:ix+2,cat:r[0],icon:r[1]||'tag',color:r[2]||'#94A3B8',order:num(r[3])||99,bud:r[4]||''})).filter(m=>m.cat);
   S.commits=mapCom(d.com);
   S.budgets=mapBud(d.bud);
   S.rates={};(d.cur||[]).forEach(r=>{if(r[0])S.rates[r[0]]=num(r[3])||num(r[1])||1;});S.hold=(d.hold||[]).filter(r=>r[0]);
@@ -420,6 +420,10 @@ function applyData(d){
 function txObjs(){const out=[];for(let i=1;i<S.tx.length;i++){const r=S.tx[i]||[];if(!r[0])continue;const a=num(r[4]);out.push({row:i+1,date:r[0],d:parseDate(r[0]),type:r[1],from:r[2]||'',to:r[3]||'',amt:a,cur:r[5]||'TWD',cat:r[6]||'',sub:r[7]||'',merchant:r[8]||'',project:r[9]||'',pp:r[11]||'',cid:r[12]||'',note:r[13]||'',twd:num(r[21])!=null?num(r[21]):(a||0),twdManual:r[20]||'',ver:r[24]||'',id:r[25]||'',_r:r});}return out;}
 function acct(id){return S.accounts.find(a=>a.id===id);}
 function acctShort(id){const a=acct(id);if(!a)return id||'';if(a.alias)return a.alias;return (a.bankName&&a.bankName!=='?'?a.bankName:a.bank)+' '+(a.use||a.sub||a.type)+(a.cur&&a.cur!=='TWD'?' '+a.cur:'');}
+/* 大類別要不要設預算：設定!V（要設／不設；空白＝支出類要設、收入轉帳投資不設） */
+async function setCatBud(cat,val){try{const ex=S.catMeta.find(x=>x.cat===cat),m=metaOf(cat),row=ex?ex._row:nextRowOf(S.catMeta);
+  if(!ex){await io.set('設定!R'+row+':U'+row,[[cat,m.icon,m.color,row-1]]);S.catMeta.push({_row:row,cat,icon:m.icon,color:m.color,order:row-1,bud:val});}else ex.bud=val;
+  await io.set('設定!V'+row,[[val]]);toast('「'+cat+'」'+(val==='不設'?'改成不設預算，已收到下面那一塊':'改成要設預算'));renderBudget();}catch(e){console.error(e);toast(errText(e),6000);}}
 function metaOf(cat){return S.catMeta.find(m=>m.cat===cat)||{cat,icon:'tag',color:'#94A3B8',order:99};}
 function catNames(){const seen=[];S.cats.forEach(c=>{if(!seen.includes(c.cat))seen.push(c.cat);});return seen;}
 function catsForType(t){if(t==='支出')return S.cats.filter(c=>['浮動','固定','公務','投資'].includes(c.nature));if(t==='收入')return S.cats.filter(c=>['收入','投資'].includes(c.nature));return S.cats.filter(c=>c.nature==='轉帳');}
@@ -452,7 +456,7 @@ async function loadAll(){
   setStatus('sync');
   try{
     const g=io.get;
-    const [acc,cats,com,bud,cur,codes,tx,dash,sd,meta,inv,hol,hold]=await Promise.all([g('帳戶!A2:W'),g('類別!A2:F'),g('承諾!A2:AB'),g('預算!A2:V'),g('設定!M2:P'),g('設定!G2:K'),g('交易!A1:Z'),g('Dashboard!A1:I120'),g('設定!B2:B9'),g('設定!R2:U'),g('投資交易!A2:T'),g('設定!D2:D'),g('持倉彙總!A2:P')]);
+    const [acc,cats,com,bud,cur,codes,tx,dash,sd,meta,inv,hol,hold]=await Promise.all([g('帳戶!A2:W'),g('類別!A2:F'),g('承諾!A2:AB'),g('預算!A2:V'),g('設定!M2:P'),g('設定!G2:K'),g('交易!A1:Z'),g('Dashboard!A1:I120'),g('設定!B2:B9'),g('設定!R2:V'),g('投資交易!A2:T'),g('設定!D2:D'),g('持倉彙總!A2:P')]);
     applyData({acc,cats,com,bud,cur,codes,tx,dash,sd,meta,inv,hol,hold});
     ls('fin:cache',JSON.stringify({acc,cats,cur,codes,meta,tx:tx.slice(0,1).concat(tx.slice(-300))}));
     try{S.plan=planOf(await g('設定!B13:B26'));}catch(_){S.plan=null;}
@@ -1284,15 +1288,16 @@ function renderBudget(){
   if(!kw)body.appendChild(el('div',{class:'catcard'},[el('div',{class:'cathead'},[el('span',{class:'cicon',style:'color:var(--mint)',html:ic('target',18)}),el('div',{style:'flex:1'},[el('b',{},['浮動額度（自動計算）']),el('div',{class:'mu',style:'font-size:12px'},['本月收入＋獎金攤平 − 固定承諾 − 存股 − 存款；週額度由它換算'])])]),
     budBlock(tot,openPlan,'＋設定總額')]));
   const names=catNames().sort((a,b)=>metaOf(a).order-metaOf(b).order);
-  const noBud=el('details',{class:'catcard'});noBud.appendChild(el('summary',{style:'cursor:pointer;color:var(--mu);padding:4px 0'},['不設預算的類別（收入、轉帳、投資）']));if(kw||S.noBudOpen)noBud.open=true;noBud.addEventListener('toggle',()=>{if(!kw)S.noBudOpen=noBud.open;});
+  const noBud=el('details',{class:'catcard'});const noNames=[],noSum=el('summary',{style:'cursor:pointer;color:var(--mu);padding:4px 0'},['不設預算的類別']);noBud.appendChild(noSum);if(kw||S.noBudOpen)noBud.open=true;noBud.addEventListener('toggle',()=>{if(!kw)S.noBudOpen=noBud.open;});
   const subMap=subSpentMap(Y),subLab=Y===CY?'今年已花':Y>CY?Y+' 年已排定':Y+' 年已花';
   names.forEach(cat=>{
     const subs=S.cats.filter(c=>c.cat===cat&&(!kw||cat.indexOf(kw)>=0||String(c.sub||'').indexOf(kw)>=0||String(c.group||'').indexOf(kw)>=0));if(!subs.length)return;
     const m=metaOf(cat),pb=findBudget('大類別',cat);const box=el('div',{class:'catcard'});
     box.appendChild(el('div',{class:'cathead'},[el('button',{class:'cicon',style:'color:'+m.color+';border:1px solid var(--line)','aria-label':'更換圖示與顏色',onclick:()=>openAppearance(cat),html:ic(m.icon,18)}),
       el('b',{style:'flex:1'},[cat]),el('button',{class:'lnk',onclick:()=>openRenameCat(cat)},['改名']),el('button',{class:'lnk',onclick:()=>openEditor('cats',-1,{cat,nature:subs[0].nature,group:subs[0].group,lock:['cat']})},['＋子類別'])]));
-    const isSpend=subs.some(c=>['浮動','固定','公務'].includes(c.nature));
-    if(isSpend){box.appendChild(budBlock(pb,()=>openBudgetFor('大類別',cat,cat),'＋大類別預算'));
+    const isSpend=subs.some(c=>['浮動','固定','公務'].includes(c.nature)),flag=m.bud||'',showBud=flag==='要設'||(flag!=='不設'&&isSpend);
+    box.firstChild.appendChild(el('button',{class:'lnk',onclick:()=>setCatBud(cat,showBud?'不設':'要設')},[showBud?'不設預算':'要設預算']));if(!showBud)noNames.push(cat);
+    if(showBud||pb){box.appendChild(budBlock(pb,()=>openBudgetFor('大類別',cat,cat),'＋大類別預算'));
       const subSum=budList().filter(b=>b.otype==='子類別'&&S.cats.some(x=>x.sub===b.obj&&x.cat===cat)).reduce((n,b)=>n+(num(b.amt)||0),0);
       if(pb&&subSum>(num(pb.amt)||0))box.appendChild(el('div',{class:'note',style:'color:var(--coral)'},['子類別預算加總 '+fmt(subSum)+' 超過大類別預算 '+fmt(pb.amt)]));
       else if(pb&&subSum>0)box.appendChild(el('div',{class:'note',style:'margin-top:4px'},['已分配給子類別 '+fmt(subSum)+' / '+fmt(pb.amt)]));}
@@ -1301,11 +1306,11 @@ function renderBudget(){
     tg.addEventListener('click',()=>{S.budOpen[cat]=!S.budOpen[cat];wrap.style.display=isOpen()?'':'none';tgText();});box.appendChild(tg);
     const catSp=S.cats.filter(x=>x.cat===cat).reduce((n,x)=>n+(subMap[cat+'|'+x.sub]||0),0);
     subs.forEach(c=>{const i=S.cats.indexOf(c),sb=findBudget('子類別',c.sub),sv=subMap[cat+'|'+c.sub]||0;
-      wrap.appendChild(el('div',{class:'subrow'},[el('div',{style:'min-width:0'},[el('div',{},[c.sub,el('span',{class:'mu',style:'font-size:12px;margin-left:6px'},[(c.nature||'')+(c.group?' · '+c.group:'')])]),isSpend?el('div',{class:'budline',style:'margin:2px 0 4px'},[el('span',{},[subLab+' ',el('b',{class:'num',style:'color:var(--tx)'},[fmt(Math.round(sv))])]),sv>0&&catSp>0?el('span',{},['佔 '+cat+' '+Math.round(sv/catSp*100)+'%']):null]):null,isSpend?budBlock(sb,()=>openBudgetFor('子類別',c.sub,c.sub),'＋預算'):null]),
+      wrap.appendChild(el('div',{class:'subrow'},[el('div',{style:'min-width:0'},[el('div',{},[c.sub,el('span',{class:'mu',style:'font-size:12px;margin-left:6px'},[(c.nature||'')+(c.group?' · '+c.group:'')])]),isSpend?el('div',{class:'budline',style:'margin:2px 0 4px'},[el('span',{},[subLab+' ',el('b',{class:'num',style:'color:var(--tx)'},[fmt(Math.round(sv))])]),sv>0&&catSp>0?el('span',{},['佔 '+cat+' '+Math.round(sv/catSp*100)+'%']):null]):null,(showBud||sb)?budBlock(sb,()=>openBudgetFor('子類別',c.sub,c.sub),'＋預算'):null]),
         el('div',{style:'white-space:nowrap'},[el('button',{class:'lnk',onclick:()=>openEditor('cats',i,{lock:['cat']})},['編輯']),el('button',{class:'lnk r',onclick:()=>openCatDelete(i)},['刪除'])])]));});
-    box.appendChild(wrap);if(isSpend)body.appendChild(box);else{box.style.marginTop='8px';box.style.marginBottom='0';noBud.appendChild(box);}
+    box.appendChild(wrap);if(showBud)body.appendChild(box);else{box.style.marginTop='8px';box.style.marginBottom='0';noBud.appendChild(box);}
   });
-  if(noBud.children.length>1)body.appendChild(noBud);
+  if(noBud.children.length>1){noSum.textContent='不設預算的類別（'+noNames.join('、')+'）';body.appendChild(noBud);}
   if(kw)return;
   const pj=el('div',{class:'catcard'});pj.appendChild(el('div',{class:'cathead'},[el('span',{class:'cicon',style:'color:var(--sky)',html:ic('plane',18)}),el('b',{style:'flex:1'},['專案']),el('button',{class:'lnk',onclick:()=>openEditor('budgets',-1,{otype:'專案',cycle:'自訂',lock:['otype'],note:'專案是跨類別的標籤（旅遊、案件）。佔用：花費同時算進類別預算；獨立：不算進類別預算與週額度。'})},['＋專案'])]));
   const pn=projectsAll();pn.forEach(n=>{const b=findBudget('專案',n),cnt=txObjs().filter(t=>t.project===n).length;
